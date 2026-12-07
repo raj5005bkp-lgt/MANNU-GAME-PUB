@@ -17,6 +17,28 @@ import { SideloadGuideStrip } from './components/SideloadGuideStrip';
 import { GameDetailsPage } from './components/GameDetailsPage';
 import { AboutPage, ContactPage, PrivacyPage } from './components/StaticPages';
 import { Footer } from './components/Footer';
+import { WelcomeIntro } from './components/WelcomeIntro';
+
+export type ThemeMode = 'light' | 'dark';
+
+const THEME_STORAGE_KEY = 'mannu_games_theme';
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark';
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+  return 'light';
+}
 
 function parseRoute(pathname: string, games: GameEntry[]): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -36,6 +58,7 @@ function parseRoute(pathname: string, games: GameEntry[]): AppRoute {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [games, setGames] = useState<GameEntry[]>(() => loadCatalog());
   const [hasLocalChanges, setHasLocalChanges] = useState<boolean>(() =>
     hasStoredCatalogChanges()
@@ -43,6 +66,20 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>(() =>
     parseRoute(window.location.pathname, loadCatalog())
   );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, [theme]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -71,6 +108,10 @@ export default function App() {
     }
     document.title = 'Mannu Games — Handcrafted Android Games & Direct APK Store';
   }, [route, games]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   const navigate = (path: string) => {
     const nextRoute = parseRoute(path, games);
@@ -108,8 +149,14 @@ export default function App() {
     route.page === 'game' ? getGameById(games, route.id) : undefined;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-[#0F172A]">
-      <Header currentRoute={route} onNavigate={navigate} />
+    <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0B1120] text-[#0F172A] dark:text-slate-100 transition-colors duration-200 overflow-x-hidden">
+      <WelcomeIntro />
+      <Header
+        currentRoute={route}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigate}
+      />
 
       <div className="flex-1">
         {route.page === 'home' && (

@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Download,
   ExternalLink,
-  Loader2,
   X,
 } from 'lucide-react';
 import type { GameEntry } from '../types/game';
@@ -13,6 +11,7 @@ import {
   initiateApkDownload,
   type ApkDownloadState,
 } from '../utils/apkDownloader';
+import { LabelSlideButton } from './LabelSlideButton';
 
 interface InstallActionProps {
   game: GameEntry;
@@ -31,7 +30,9 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
   const isBusy =
     downloadState.status === 'preparing' || downloadState.status === 'downloading';
 
-  const handleInstallClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleInstallClick = async (
+    event: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+  ) => {
     event.stopPropagation();
     if (isBusy) return;
 
@@ -66,58 +67,85 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
   };
 
   const buttonText = (() => {
-    if (downloadState.status === 'preparing') return 'Preparing APK...';
+    if (downloadState.status === 'preparing') return 'PREPARING...';
     if (downloadState.status === 'downloading') {
       return downloadState.progress !== null
-        ? `Downloading ${downloadState.progress}%`
-        : 'Downloading APK...';
+        ? `DOWNLOADING ${downloadState.progress}%`
+        : 'DOWNLOADING...';
     }
     if (downloadState.status === 'completed') {
-      return 'Download Again';
+      return 'DOWNLOAD AGAIN';
     }
     if (downloadState.status === 'error') {
-      return 'Retry Install';
+      return 'RETRY INSTALL';
     }
-    return layout === 'expanded' ? `Install APK (${game.fileSize})` : 'Install';
+    return layout === 'expanded' ? `INSTALL (${game.fileSize})` : 'INSTALL';
   })();
+
+  const isExpanded = layout === 'expanded';
 
   return (
     <div
-      className={layout === 'expanded' ? 'space-y-3' : 'space-y-2.5 w-full'}
+      className={isExpanded ? 'space-y-3' : 'space-y-2.5 w-full'}
       onClick={(e) => e.stopPropagation()}
     >
       <div
         className={
-          layout === 'expanded'
+          isExpanded
             ? 'flex flex-col gap-2.5'
-            : 'flex items-center justify-between gap-3'
+            : 'flex flex-wrap items-center justify-between gap-2.5'
         }
       >
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <button
-            type="button"
+        <div className="flex items-center gap-2 min-w-0">
+          <LabelSlideButton
+            label={buttonText}
             onClick={handleInstallClick}
             disabled={isBusy}
-            className={`inline-flex items-center justify-center gap-2 font-semibold text-sm rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-80 disabled:cursor-wait ${
-              layout === 'expanded'
-                ? 'w-full min-h-[48px] px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white shadow-sm'
-                : 'min-h-[42px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white'
-            }`}
-          >
-            {isBusy ? (
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-            ) : (
-              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{buttonText}</span>
-          </button>
+            padding={isExpanded ? '8px 20px 8px 10px' : '6px 15px 6px 7px'}
+            gap={isExpanded ? 12 : 9}
+            font={{
+              fontFamily: '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
+              fontSize: isExpanded ? '14px' : '13px',
+              fontWeight: 600,
+              letterSpacing: '0.03em',
+              lineHeight: '1.2em',
+            }}
+            colors={{
+              fill: '#0299FCED',
+              hoverFill: '#E8EF08',
+              textColor: '#FFFAFA',
+              hoverTextColor: '#660202',
+            }}
+            border={{
+              borderColor: '#FFFFFF',
+              borderStyle: 'solid',
+              borderWidth: 0,
+            }}
+            hoverBorderColor="#343131"
+            icon={{
+              type: 'symbol',
+              restSymbol: '🙃',
+              hoverSymbol: '😁',
+              color: '#DB6363',
+              hoverColor: '#CD6565',
+              background: '#2C2E2F',
+              hoverBackground: '#8F89898F',
+              size: isExpanded ? 18 : 16,
+              padding: isExpanded ? 7 : 6,
+              rounded: 100,
+              angle: 315,
+              side: 'left',
+            }}
+            style={isExpanded ? { width: '100%' } : undefined}
+            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          />
 
           {isBusy && (
             <button
               type="button"
               onClick={handleCancel}
               aria-label="Cancel download"
-              className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -130,9 +158,7 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
           download={game.apkFileName}
           onClick={handleFallbackClick}
           rel="noopener noreferrer"
-          className={`inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-700 underline underline-offset-4 decoration-slate-300 hover:decoration-blue-600 transition-colors whitespace-nowrap shrink-0 ${
-            layout === 'expanded' ? 'py-1.5' : 'py-2'
-          }`}
+          className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-blue-600 transition-colors whitespace-nowrap shrink-0 py-2"
           title={`Direct APK download: ${game.apkFileName}`}
         >
           <span>Direct APK link</span>
@@ -143,22 +169,22 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
       {/* Real streaming progress bar (only rendered during an active byte stream) */}
       {downloadState.status === 'downloading' && (
         <div
-          className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5"
+          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3 space-y-1.5"
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center justify-between text-xs text-slate-700 font-medium tabular-nums">
-            <span>{game.apkFileName}</span>
-            <span>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-200 font-medium tabular-nums">
+            <span className="truncate">{game.apkFileName}</span>
+            <span className="shrink-0">
               {downloadState.totalBytes
                 ? `${formatBytes(downloadState.loadedBytes)} / ${formatBytes(downloadState.totalBytes)}`
                 : formatBytes(downloadState.loadedBytes)}
             </span>
           </div>
           {downloadState.progress !== null && (
-            <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
               <div
-                className="h-full bg-blue-600 transition-[width] duration-150"
+                className="h-full bg-blue-600 dark:bg-blue-500 transition-[width] duration-150"
                 style={{ width: `${downloadState.progress}%` }}
               />
             </div>
@@ -169,17 +195,19 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
       {/* Download confirmation */}
       {downloadState.status === 'completed' && (
         <div
-          className="rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-950 p-3 text-xs leading-relaxed flex items-start gap-2.5"
+          className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-200 p-3 text-xs leading-relaxed flex items-start gap-2.5"
           role="status"
           aria-live="polite"
         >
           <CheckCircle2
-            className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700"
+            className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400"
             aria-hidden="true"
           />
           <div className="space-y-1 min-w-0">
             <p className="font-semibold">APK Download Started</p>
-            <p className="text-slate-700 break-words">{downloadState.message}</p>
+            <p className="text-slate-700 dark:text-emerald-100/90 break-words">
+              {downloadState.message}
+            </p>
           </div>
         </div>
       )}
@@ -187,10 +215,13 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
       {/* Download error state with fallback action */}
       {downloadState.status === 'error' && (
         <div
-          className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900 flex items-start gap-2.5"
+          className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2.5"
           role="alert"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" aria-hidden="true" />
+          <AlertCircle
+            className="w-4 h-4 shrink-0 mt-0.5 text-rose-700 dark:text-rose-400"
+            aria-hidden="true"
+          />
           <div className="space-y-1.5 min-w-0">
             <p className="font-semibold">Download Error</p>
             <p className="break-words">{downloadState.message}</p>
@@ -198,7 +229,7 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
               href={game.apkUrl}
               download={game.apkFileName}
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700"
+              className="inline-flex items-center gap-1 font-semibold text-rose-900 dark:text-rose-100 underline underline-offset-2 hover:text-rose-700 dark:hover:text-rose-300"
             >
               <span>Try direct download ({game.apkFileName})</span>
               <ExternalLink className="w-3 h-3" aria-hidden="true" />

@@ -14,6 +14,7 @@ export interface SaveGamePayload {
   id?: string;
   name: string;
   icon: string;
+  banner: string;
   apkUrl: string;
 }
 
@@ -91,6 +92,7 @@ export function saveGameToCatalog(
 ): { games: GameEntry[]; savedGame: GameEntry } {
   const cleanName = payload.name.trim();
   const cleanIcon = payload.icon.trim();
+  const cleanBanner = payload.banner.trim();
   const cleanApkUrl = payload.apkUrl.trim();
   const changes = readStoredChanges();
 
@@ -102,6 +104,7 @@ export function saveGameToCatalog(
         ...changes.overrides[existingDefault.id],
         name: cleanName,
         icon: cleanIcon,
+        banner: cleanBanner,
         apkUrl: cleanApkUrl,
         apkFileName: nextFileName,
       };
@@ -120,6 +123,7 @@ export function saveGameToCatalog(
         ...existingAddition,
         name: cleanName,
         icon: cleanIcon,
+        banner: cleanBanner,
         apkUrl: cleanApkUrl,
         apkFileName: nextFileName,
       };
@@ -160,7 +164,7 @@ export function saveGameToCatalog(
     minAndroid: 'Android 8.0+',
     updatedAt: monthYear,
     icon: cleanIcon,
-    banner: '',
+    banner: cleanBanner,
     apkUrl: cleanApkUrl,
     apkFileName,
     featured: false,

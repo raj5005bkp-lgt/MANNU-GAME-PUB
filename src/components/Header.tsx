@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
+import type { ThemeMode } from '../App';
 
 export type AppRoute =
   | { page: 'home' }
@@ -10,10 +11,17 @@ export type AppRoute =
 
 interface HeaderProps {
   currentRoute: AppRoute;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onNavigate: (path: string) => void;
 }
 
-export function Header({ currentRoute, onNavigate }: HeaderProps) {
+export function Header({
+  currentRoute,
+  theme,
+  onToggleTheme,
+  onNavigate,
+}: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLinkClick = (event: React.MouseEvent<HTMLAnchorElement>, path: string) => {
@@ -37,17 +45,19 @@ export function Header({ currentRoute, onNavigate }: HeaderProps) {
 
   const navLinkClass = (active: boolean) =>
     `text-sm font-medium transition-colors whitespace-nowrap shrink-0 hover:underline underline-offset-4 ${
-      active ? 'text-slate-900 underline' : 'text-slate-600 hover:text-slate-900'
+      active
+        ? 'text-slate-900 dark:text-white underline'
+        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
     }`;
 
   return (
-    <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 sticky top-0 z-40">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+    <header className="bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-200">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-element brand wordmark */}
         <a
           href="/"
           onClick={(e) => handleLinkClick(e, '/')}
-          className="font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 rounded"
+          className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 rounded"
         >
           Mannu Games
         </a>
@@ -84,12 +94,29 @@ export function Header({ currentRoute, onNavigate }: HeaderProps) {
           </a>
         </nav>
 
-        {/* Zone 3: Primary action */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Theme switcher + primary action / mobile menu */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to Day mode' : 'Switch to Night mode'}
+            title={theme === 'dark' ? 'Day mode' : 'Night mode'}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+            ) : (
+              <Moon className="w-4 h-4 text-slate-700 shrink-0" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline text-xs font-semibold">
+              {theme === 'dark' ? 'Day' : 'Night'}
+            </span>
+          </button>
+
           <a
             href="/#games"
             onClick={handleBrowseGames}
-            className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-xl transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             Browse APKs
           </a>
@@ -99,7 +126,7 @@ export function Header({ currentRoute, onNavigate }: HeaderProps) {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             {mobileMenuOpen ? (
               <X className="w-5 h-5" aria-hidden="true" />
@@ -113,37 +140,46 @@ export function Header({ currentRoute, onNavigate }: HeaderProps) {
       {/* Mobile navigation drawer */}
       {mobileMenuOpen && (
         <nav
-          className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2"
+          className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 space-y-1.5"
           aria-label="Mobile navigation"
         >
           <a
             href="/#games"
             onClick={handleBrowseGames}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-100"
+            className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             Games
           </a>
           <a
             href="/about"
             onClick={(e) => handleLinkClick(e, '/about')}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-100"
+            className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             About
           </a>
           <a
             href="/contact"
             onClick={(e) => handleLinkClick(e, '/contact')}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-100"
+            className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             Contact
           </a>
           <a
             href="/privacy"
             onClick={(e) => handleLinkClick(e, '/privacy')}
-            className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-100"
+            className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             Privacy Policy
           </a>
+          <div className="pt-1.5">
+            <a
+              href="/#games"
+              onClick={handleBrowseGames}
+              className="flex items-center justify-center min-h-[44px] px-4 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+            >
+              Browse APKs
+            </a>
+          </div>
         </nav>
       )}
     </header>
