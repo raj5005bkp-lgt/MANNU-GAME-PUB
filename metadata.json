@@ -1,0 +1,6 @@
+{
+  "name": "Mannu Games",
+  "description": "Direct Android APK downloads for handcrafted, illustration-first indie games from Mannu Games.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

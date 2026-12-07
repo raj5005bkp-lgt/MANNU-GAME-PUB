@@ -1,0 +1,89 @@
+[
+  {
+    "id": "paper-boat-river-drift",
+    "name": "Paper Boat: River Drift",
+    "tagline": "Folded currents, lantern canyons, and calm twilight rapids.",
+    "shortDescription": "Guide a hand-folded paper boat down winding mountain rivers, dodging mossy boulders and drifting past glowing paper lanterns.",
+    "fullDescription": [
+      "Paper Boat: River Drift is a meditative yet brisk arcade voyage set along an endless alpine waterway. Tilt or tap to steer a fragile origami vessel across emerald pools, sunlit cascades, and lantern-lit dusk canyons.",
+      "Every bend introduces gentle currents, swirling eddies, and seasonal weather shifts—from crisp morning mist to warm monsoon showers that ripple across the water surface. Collect floating origami cranes to unlock new river stretches and paper textures."
+    ],
+    "genre": "Arcade",
+    "version": "1.4.2",
+    "fileSize": "48.6 MB",
+    "packageName": "com.mannugames.paperboat",
+    "minAndroid": "Android 8.0+",
+    "updatedAt": "November 2026",
+    "icon": "/games/paper-boat.png",
+    "banner": "/src/assets/images/paper_boat_banner_1796569081600.jpg",
+    "apkUrl": "https://github.com/mannugames/paper-boat-river-drift/releases/download/v1.4.2/paper-boat-river-drift-v1.4.2.apk",
+    "apkFileName": "paper-boat-river-drift-v1.4.2.apk",
+    "featured": true,
+    "highlights": [
+      "Fluid water physics with responsive single-thumb touch and tilt steering",
+      "Hand-painted gouache river canyons shifting from dawn mist to lantern twilight",
+      "Zero forced ads, offline playable, and lightweight 48.6 MB APK footprint",
+      "Unlockable handcrafted paper folds including Crane, Lotus, and Cedar Skiff"
+    ],
+    "releaseNotes": "Added the Autumn Lantern Gorge river biome, smoothed 120Hz frame pacing on modern Android devices, and reduced APK asset compression size by 14%.",
+    "accentColor": "#0284C7"
+  },
+  {
+    "id": "sky-temple-sunstone-rush",
+    "name": "Sky Temple: Sunstone Rush",
+    "tagline": "Awaken floating sandstone bridges high above the cloud sea.",
+    "shortDescription": "Leap across suspended temple ruins and channel golden sunstones to ignite ancient wind bridges before the sky currents fade.",
+    "fullDescription": [
+      "High above an endless sea of clouds, the forgotten spires of the Sky Temple wait to be rekindled. As an agile skyfarer, dash across crumbling sandstone arches, redirect sunstone beams, and race against shifting updrafts.",
+      "Combining crisp platforming momentum with spatial crystal puzzles, Sky Temple: Sunstone Rush rewards rhythm and curiosity across 36 handcrafted aerial sanctuaries—all playable completely offline."
+    ],
+    "genre": "Adventure",
+    "version": "2.1.0",
+    "fileSize": "74.2 MB",
+    "packageName": "com.mannugames.skytemple",
+    "minAndroid": "Android 9.0+",
+    "updatedAt": "October 2026",
+    "icon": "/games/sky-temple.png",
+    "banner": "/src/assets/images/sky_temple_banner_1796569082728.jpg",
+    "apkUrl": "https://github.com/mannugames/sky-temple-sunstone-rush/releases/download/v2.1.0/sky-temple-sunstone-rush-v2.1.0.apk",
+    "apkFileName": "sky-temple-sunstone-rush-v2.1.0.apk",
+    "featured": false,
+    "highlights": [
+      "36 handcrafted sky sanctuaries blending kinetic leaps with light-beam puzzles",
+      "Responsive virtual controls tuned specifically for touchscreens and Bluetooth pads",
+      "Original acoustic wind-chime and sandstone percussion soundtrack",
+      "Time-trial Sunstone Rush mode with local personal-best ghost replays"
+    ],
+    "releaseNotes": "Introduced Chapter IV: Windspire Vault with 9 new aerial stages, improved mid-air ledge forgiveness, and added full gamepad mapping support.",
+    "accentColor": "#D97706"
+  },
+  {
+    "id": "clockwork-finch-observatory",
+    "name": "Clockwork Finch: Conservatory",
+    "tagline": "Wind brass gears and guide a mechanical songbird home.",
+    "shortDescription": "Rotate interlocking botanical gears and tune brass chimes to guide a delicate clockwork finch through a sunlit glasshouse.",
+    "fullDescription": [
+      "Inside an overgrown Victorian sky-conservatory, a tiny brass songbird has lost its melody. Rotate weathered bronze cogwheels, redirect morning sunbeams onto solar petals, and clear winding ivy paths to open each aviary gate.",
+      "Designed for unhurried, thoughtful play, Clockwork Finch: Conservatory pairs tactile mechanical sound design with 48 botanical logic chambers that scale gently from relaxing warmups to intricate multi-gear contraptions."
+    ],
+    "genre": "Puzzle",
+    "version": "1.2.4",
+    "fileSize": "56.8 MB",
+    "packageName": "com.mannugames.clockworkfinch",
+    "minAndroid": "Android 8.0+",
+    "updatedAt": "December 2026",
+    "icon": "/games/clockwork-finch.png",
+    "banner": "/src/assets/images/clockwork_finch_banner_1796569083120.jpg",
+    "apkUrl": "https://github.com/mannugames/clockwork-finch-conservatory/releases/download/v1.2.4/clockwork-finch-conservatory-v1.2.4.apk",
+    "apkFileName": "clockwork-finch-conservatory-v1.2.4.apk",
+    "featured": false,
+    "highlights": [
+      "48 tactile gear-and-sunbeam puzzles set inside an illustrated glass conservatory",
+      "Zero timers, zero energy bars, and unlimited step-by-step undo",
+      "Crisp mechanical chime feedback crafted for calm one-handed play",
+      "Full offline play with instant local save progression"
+    ],
+    "releaseNotes": "Added 8 bonus Orchid Atrium puzzles, refined color-blind sunbeam contrast cues, and lowered battery draw on AMOLED displays.",
+    "accentColor": "#0D9488"
+  }
+]
