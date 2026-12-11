@@ -1,7 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   CheckCircle2,
+  Cloud,
+  CloudOff,
+  Loader2,
   Lock,
+  LogOut,
   Plus,
   RotateCcw,
   Unlock,
@@ -10,13 +20,20 @@ import {
 } from 'lucide-react';
 import type { GameEntry } from '../types/game';
 import type { SaveGamePayload } from '../data/catalog';
+import { ADMIN_EMAIL, auth, googleProvider } from '../firebase';
+import { normalizeApkInputUrl } from '../utils/apkDownloader';
 import { GameArtwork } from './GameArtwork';
 
 interface AdminPortalProps {
   games: GameEntry[];
-  hasLocalChanges: boolean;
-  onSaveGame: (payload: SaveGamePayload) => GameEntry;
-  onResetCatalog: () => void;
+  hasChanges: boolean;
+  hasLocalPending: boolean;
+  onSaveGame: (
+    payload: SaveGamePayload,
+    options?: { allowLocalFallback?: boolean }
+  ) => Promise<{ savedGame: GameEntry; syncedToCloud: boolean }>;
+  onSyncLocalPending: () => Promise<number>;
+  onResetCatalog: () => Promise<void>;
 }
 
 const NEW_GAME_KEY = '__new__';
@@ -36,7 +53,7 @@ function isSafeImageSrc(value: string): boolean {
 }
 
 function isSafeApkUrl(value: string): boolean {
-  const trimmed = value.trim();
+  const trimmed = normalizeApkInputUrl(value);
   if (!trimmed) return false;
   if (trimmed.startsWith('/')) return true;
   try {
@@ -50,7 +67,8 @@ function isSafeApkUrl(value: string): boolean {
 async function readImageFileAsDataUrl(
   file: File,
   maxDim: number,
-  useJpegCompression: boolean
+  preferPng: boolean,
+  maxChars: number
 ): Promise<string> {
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -59,7 +77,7 @@ async function readImageFileAsDataUrl(
     reader.readAsDataURL(file);
   });
 
-  if (file.size <= 220 * 1024) {
+  if (rawDataUrl.length <= maxChars && file.size <= 120 * 1024) {
     return rawDataUrl;
   }
 
@@ -78,11 +96,23 @@ async function readImageFileAsDataUrl(
         return;
       }
       ctx.drawImage(img, 0, 0, width, height);
-      if (useJpegCompression) {
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
-      } else {
-        resolve(canvas.toDataURL('image/png'));
+
+      if (preferPng) {
+        const png = canvas.toDataURL('image/png');
+        if (png.length <= maxChars) {
+          resolve(png);
+          return;
+        }
       }
+
+      for (const quality of [0.84, 0.72, 0.6]) {
+        const jpeg = canvas.toDataURL('image/jpeg', quality);
+        if (jpeg.length <= maxChars || quality === 0.6) {
+          resolve(jpeg);
+          return;
+        }
+      }
+      resolve(rawDataUrl);
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;
@@ -91,14 +121,20 @@ async function readImageFileAsDataUrl(
 
 export function AdminPortal({
   games,
-  hasLocalChanges,
+  hasChanges,
+  hasLocalPending,
   onSaveGame,
+  onSyncLocalPending,
   onResetCatalog,
 }: AdminPortalProps) {
   const [isPromptOpen, setIsPromptOpen] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
+  const [isAuthBusy, setIsAuthBusy] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string>(NEW_GAME_KEY);
   const [title, setTitle] = useState('');
@@ -110,6 +146,19 @@ export function AdminPortal({
 
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
   const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+    });
+    return unsubscribe;
+  }, []);
+
+  const isCloudAdmin = Boolean(
+    authUser &&
+      authUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+      authUser.emailVerified
+  );
 
   const handleOpenTrigger = () => {
     if (isUnlocked) {
@@ -140,6 +189,75 @@ export function AdminPortal({
     setPasswordError(null);
     setErrorMessage(null);
     setStatusMessage(null);
+  };
+
+  const handleConnectGoogle = async (): Promise<boolean> => {
+    setIsAuthBusy(true);
+    setErrorMessage(null);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      setAuthUser(result.user);
+      if (
+        result.user.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase() ||
+        !result.user.emailVerified
+      ) {
+        setErrorMessage(
+          `Signed in as ${result.user.email ?? 'unknown account'}. Please sign in with ${ADMIN_EMAIL} to sync edits to all devices.`
+        );
+        return false;
+      }
+      setStatusMessage(`Connected ${result.user.email} for all-device cloud sync.`);
+      return true;
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMessage(
+          `Domain "${window.location.hostname}" is not yet in Firebase Authorized Domains. Add it in Firebase Console > Authentication > Settings > Authorized domains to sync edits across devices.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMessage(
+          'Sign-in popup was blocked by your browser. Allow popups for this site and click Connect Google again.'
+        );
+      } else if (code !== 'auth/popup-closed-by-user') {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Google sign-in failed.'
+        );
+      }
+      return false;
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setStatusMessage('Disconnected Google cloud sync.');
+  };
+
+  const handleSyncPending = async () => {
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      if (!isCloudAdmin) {
+        const ok = await handleConnectGoogle();
+        if (!ok) return;
+      }
+      const syncedCount = await onSyncLocalPending();
+      setStatusMessage(
+        syncedCount > 0
+          ? `Synced ${syncedCount} previous local ${syncedCount === 1 ? 'edit' : 'edits'} to all devices.`
+          : 'All edits are already synced to the cloud.'
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Could not sync previous edits to cloud.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const selectTarget = (nextId: string) => {
@@ -175,7 +293,7 @@ export function AdminPortal({
     }
 
     try {
-      const dataUrl = await readImageFileAsDataUrl(file, 512, false);
+      const dataUrl = await readImageFileAsDataUrl(file, 256, true, 240000);
       setLogoImage(dataUrl);
       setErrorMessage(null);
       setStatusMessage(null);
@@ -195,7 +313,7 @@ export function AdminPortal({
     }
 
     try {
-      const dataUrl = await readImageFileAsDataUrl(file, 1280, true);
+      const dataUrl = await readImageFileAsDataUrl(file, 960, false, 340000);
       setBannerImage(dataUrl);
       setErrorMessage(null);
       setStatusMessage(null);
@@ -204,7 +322,7 @@ export function AdminPortal({
     }
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
     setStatusMessage(null);
@@ -212,7 +330,7 @@ export function AdminPortal({
     const trimmedTitle = title.trim();
     const trimmedLogo = logoImage.trim();
     const trimmedBanner = bannerImage.trim();
-    const trimmedApk = apkUrl.trim();
+    const normalizedApk = normalizeApkInputUrl(apkUrl);
 
     if (!trimmedTitle) {
       setErrorMessage('Enter a game title.');
@@ -226,42 +344,72 @@ export function AdminPortal({
       setErrorMessage('Enter a valid banner image URL, /src/ path, or upload an image file.');
       return;
     }
-    if (!isSafeApkUrl(trimmedApk)) {
+    if (!isSafeApkUrl(normalizedApk)) {
       setErrorMessage('Enter a valid direct .apk download URL (https:// or /path).');
       return;
     }
 
+    setIsSaving(true);
     try {
-      const isNew = selectedId === NEW_GAME_KEY;
-      const saved = onSaveGame({
-        id: isNew ? undefined : selectedId,
-        name: trimmedTitle,
-        icon: trimmedLogo,
-        banner: trimmedBanner,
-        apkUrl: trimmedApk,
-      });
+      let canCloudSync = isCloudAdmin;
+      if (!canCloudSync) {
+        canCloudSync = await handleConnectGoogle();
+      }
 
-      setSelectedId(saved.id);
-      setTitle(saved.name);
-      setLogoImage(saved.icon);
-      setBannerImage(saved.banner);
-      setApkUrl(saved.apkUrl);
-      setStatusMessage(
-        isNew
-          ? `Added "${saved.name}" and saved to this browser.`
-          : `Updated "${saved.name}" details, images, and APK link.`
+      const isNew = selectedId === NEW_GAME_KEY;
+      const { savedGame, syncedToCloud } = await onSaveGame(
+        {
+          id: isNew ? undefined : selectedId,
+          name: trimmedTitle,
+          icon: trimmedLogo,
+          banner: trimmedBanner,
+          apkUrl: normalizedApk,
+        },
+        { allowLocalFallback: !canCloudSync }
       );
-    } catch {
+
+      setSelectedId(savedGame.id);
+      setTitle(savedGame.name);
+      setLogoImage(savedGame.icon);
+      setBannerImage(savedGame.banner);
+      setApkUrl(savedGame.apkUrl);
+
+      if (syncedToCloud) {
+        setStatusMessage(
+          isNew
+            ? `Published "${savedGame.name}" everywhere (synced across all devices).`
+            : `Updated "${savedGame.name}" everywhere — mobile and all devices updated.`
+        );
+      } else {
+        setErrorMessage(
+          `Saved "${savedGame.name}" on this device only. Connect ${ADMIN_EMAIL} above to publish changes to mobile and other devices.`
+        );
+      }
+    } catch (err) {
       setErrorMessage(
-        'Could not save changes to browser storage. Try a smaller image or external image URL.'
+        err instanceof Error
+          ? err.message
+          : 'Could not save changes. Try a smaller image or valid URL.'
       );
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleReset = () => {
-    onResetCatalog();
-    selectTarget(NEW_GAME_KEY);
-    setStatusMessage('Restored default games.json catalogue.');
+  const handleReset = async () => {
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      await onResetCatalog();
+      selectTarget(NEW_GAME_KEY);
+      setStatusMessage('Restored default games.json catalogue across devices.');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Could not reset catalogue.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -363,6 +511,67 @@ export function AdminPortal({
               onSubmit={handleSubmit}
               className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5"
             >
+              {/* Cloud Sync Banner */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3.5 py-3">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  {isCloudAdmin ? (
+                    <Cloud className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                  ) : (
+                    <CloudOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                  )}
+                  <div className="text-xs text-slate-700 dark:text-slate-200 min-w-0">
+                    {isCloudAdmin ? (
+                      <span>
+                        Cloud Sync active (<strong className="font-semibold">{authUser?.email}</strong>) &middot; edits appear live on mobile &amp; all devices.
+                      </span>
+                    ) : (
+                      <span>
+                        Connect Google (<strong className="font-semibold">{ADMIN_EMAIL}</strong>) so Admin edits update live on mobile &amp; every device.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {hasLocalPending && (
+                    <button
+                      type="button"
+                      disabled={isSaving || isAuthBusy}
+                      onClick={handleSyncPending}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Sync local edits to all devices</span>
+                    </button>
+                  )}
+
+                  {isCloudAdmin ? (
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Disconnect</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isAuthBusy}
+                      onClick={() => void handleConnectGoogle()}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {isAuthBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>Connect Google</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {/* Mode / Game selector */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
@@ -398,14 +607,15 @@ export function AdminPortal({
                   )}
                 </div>
 
-                {hasLocalChanges && (
+                {hasChanges && (
                   <button
                     type="button"
-                    onClick={handleReset}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                    disabled={isSaving}
+                    onClick={() => void handleReset()}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Reset local changes</span>
+                    <span>Reset to defaults</span>
                   </button>
                 )}
               </div>
@@ -445,7 +655,7 @@ export function AdminPortal({
                     required
                     value={apkUrl}
                     onChange={(e) => setApkUrl(e.target.value)}
-                    placeholder="https://github.com/.../game.apk"
+                    placeholder="https://github.com/.../game.apk or Drive/Dropbox link"
                     className="w-full min-h-[44px] px-3 py-2 text-sm font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
@@ -484,7 +694,7 @@ export function AdminPortal({
                       ref={logoFileInputRef}
                       type="file"
                       accept="image/*"
-                      onChange={handleLogoUpload}
+                      onChange={(e) => void handleLogoUpload(e)}
                       className="sr-only"
                       aria-label="Upload logo image file"
                     />
@@ -534,7 +744,7 @@ export function AdminPortal({
                       ref={bannerFileInputRef}
                       type="file"
                       accept="image/*"
-                      onChange={handleBannerUpload}
+                      onChange={(e) => void handleBannerUpload(e)}
                       className="sr-only"
                       aria-label="Upload cover banner image file"
                     />
@@ -580,9 +790,11 @@ export function AdminPortal({
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center min-h-[44px] px-6 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    disabled={isSaving || isAuthBusy}
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Save
+                    {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                    <span>{isSaving ? 'Saving...' : 'Save'}</span>
                   </button>
                 </div>
               </div>

@@ -6,9 +6,14 @@ import {
   hasStoredCatalogChanges,
   loadCatalog,
   resetCatalogChanges,
+  resetCloudCatalog,
   saveGameToCatalog,
+  saveGameToCloud,
+  subscribeToCloudCatalog,
+  syncLocalEditsToCloud,
   type SaveGamePayload,
 } from './data/catalog';
+import { ADMIN_EMAIL, auth } from './firebase';
 import type { GameEntry } from './types/game';
 import { Header, type AppRoute } from './components/Header';
 import { HeroShowcase } from './components/HeroShowcase';
@@ -60,12 +65,22 @@ function parseRoute(pathname: string, games: GameEntry[]): AppRoute {
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [games, setGames] = useState<GameEntry[]>(() => loadCatalog());
-  const [hasLocalChanges, setHasLocalChanges] = useState<boolean>(() =>
+  const [hasCloudOverrides, setHasCloudOverrides] = useState(false);
+  const [hasLocalPending, setHasLocalPending] = useState<boolean>(() =>
     hasStoredCatalogChanges()
   );
   const [route, setRoute] = useState<AppRoute>(() =>
     parseRoute(window.location.pathname, loadCatalog())
   );
+
+  useEffect(() => {
+    const unsubscribe = subscribeToCloudCatalog((nextGames, hasCloudDocs) => {
+      setGames(nextGames);
+      setHasCloudOverrides(hasCloudDocs);
+      setHasLocalPending(hasStoredCatalogChanges());
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -126,17 +141,54 @@ export default function App() {
     navigate(`/games/${encodeURIComponent(id)}`);
   };
 
-  const handleSaveGame = (payload: SaveGamePayload): GameEntry => {
-    const { games: nextGames, savedGame } = saveGameToCatalog(payload, games);
-    setGames(nextGames);
-    setHasLocalChanges(hasStoredCatalogChanges());
-    return savedGame;
+  const handleSaveGame = async (
+    payload: SaveGamePayload,
+    options?: { allowLocalFallback?: boolean }
+  ): Promise<{ savedGame: GameEntry; syncedToCloud: boolean }> => {
+    const currentUser = auth.currentUser;
+    const isVerifiedAdmin = Boolean(
+      currentUser &&
+        currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+        currentUser.emailVerified
+    );
+
+    if (isVerifiedAdmin) {
+      const savedGame = await saveGameToCloud(payload, games);
+      setHasLocalPending(hasStoredCatalogChanges());
+      return { savedGame, syncedToCloud: true };
+    }
+
+    if (options?.allowLocalFallback) {
+      const { games: nextGames, savedGame } = saveGameToCatalog(payload, games);
+      setGames(nextGames);
+      setHasLocalPending(hasStoredCatalogChanges());
+      return { savedGame, syncedToCloud: false };
+    }
+
+    throw new Error('Admin Google account sign-in is required to sync across devices.');
   };
 
-  const handleResetCatalog = () => {
+  const handleSyncLocalPending = async (): Promise<number> => {
+    const count = await syncLocalEditsToCloud(games);
+    setHasLocalPending(hasStoredCatalogChanges());
+    return count;
+  };
+
+  const handleResetCatalog = async (): Promise<void> => {
+    const currentUser = auth.currentUser;
+    const isVerifiedAdmin = Boolean(
+      currentUser &&
+        currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+        currentUser.emailVerified
+    );
+
+    if (isVerifiedAdmin) {
+      await resetCloudCatalog();
+    }
     const defaultGames = resetCatalogChanges();
     setGames(defaultGames);
-    setHasLocalChanges(false);
+    setHasCloudOverrides(false);
+    setHasLocalPending(false);
     if (route.page === 'game' && !getGameById(defaultGames, route.id)) {
       navigate('/');
     }
@@ -191,8 +243,10 @@ export default function App() {
 
       <Footer
         games={games}
-        hasLocalChanges={hasLocalChanges}
+        hasChanges={hasCloudOverrides || hasLocalPending}
+        hasLocalPending={hasLocalPending}
         onSaveGame={handleSaveGame}
+        onSyncLocalPending={handleSyncLocalPending}
         onResetCatalog={handleResetCatalog}
         onNavigate={navigate}
       />

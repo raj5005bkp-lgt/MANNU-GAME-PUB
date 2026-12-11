@@ -1,0 +1,167 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'raj5005bkp@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'tagline',
+          'shortDescription',
+          'fullDescription',
+          'genre',
+          'version',
+          'fileSize',
+          'packageName',
+          'minAndroid',
+          'updatedAt',
+          'icon',
+          'banner',
+          'apkUrl',
+          'apkFileName',
+          'featured',
+          'highlights',
+          'releaseNotes',
+          'accentColor',
+          'updatedBy',
+          'createdAt',
+          'lastSyncedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'tagline',
+          'shortDescription',
+          'fullDescription',
+          'genre',
+          'version',
+          'fileSize',
+          'packageName',
+          'minAndroid',
+          'updatedAt',
+          'icon',
+          'banner',
+          'apkUrl',
+          'apkFileName',
+          'featured',
+          'highlights',
+          'releaseNotes',
+          'accentColor',
+          'updatedBy',
+          'createdAt',
+          'lastSyncedAt'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.tagline is string && data.tagline.size() <= 240
+        && data.shortDescription is string && data.shortDescription.size() <= 500
+        && data.fullDescription is list && data.fullDescription.size() >= 1 && data.fullDescription.size() <= 10
+        && data.fullDescription[0] is string
+        && data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 60
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 40
+        && data.fileSize is string && data.fileSize.size() >= 1 && data.fileSize.size() <= 40
+        && data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 150
+        && data.minAndroid is string && data.minAndroid.size() >= 1 && data.minAndroid.size() <= 60
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 60
+        && data.icon is string && data.icon.size() <= 350000
+        && data.banner is string && data.banner.size() <= 450000
+        && data.apkUrl is string && data.apkUrl.size() >= 1 && data.apkUrl.size() <= 2048
+        && data.apkFileName is string && data.apkFileName.size() >= 1 && data.apkFileName.size() <= 255
+        && data.featured is bool
+        && data.highlights is list && data.highlights.size() >= 1 && data.highlights.size() <= 12
+        && data.highlights[0] is string
+        && data.releaseNotes is string && data.releaseNotes.size() <= 2000
+        && data.accentColor is string && data.accentColor.size() <= 32
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.lastSyncedAt is timestamp;
+    }
+
+    match /games/{gameId} {
+      // Public storefront read access for bounded catalog display across devices
+      allow get: if isValidId(gameId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+
+      // Admin-only create, update, delete (auth -> static validation -> relational check)
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().id == gameId
+        && incoming().createdAt == request.time
+        && incoming().lastSyncedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastSyncedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'tagline',
+          'shortDescription',
+          'fullDescription',
+          'genre',
+          'version',
+          'fileSize',
+          'packageName',
+          'minAndroid',
+          'updatedAt',
+          'icon',
+          'banner',
+          'apkUrl',
+          'apkFileName',
+          'featured',
+          'highlights',
+          'releaseNotes',
+          'accentColor',
+          'updatedBy',
+          'lastSyncedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(gameId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && isAdmin();
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create, update, delete: if false;
+    }
+  }
+}

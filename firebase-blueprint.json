@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "Game": {
+      "title": "Game",
+      "description": "An Android APK game entry displayed on the Mannu Games storefront.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique URL-safe slug identifier for the game.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display title of the game.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Short marketing subtitle.",
+          "maxLength": 240
+        },
+        "shortDescription": {
+          "type": "string",
+          "description": "Summary shown on cards and hero.",
+          "maxLength": 500
+        },
+        "fullDescription": {
+          "type": "array",
+          "description": "Detailed narrative paragraphs for the game details page."
+        },
+        "genre": {
+          "type": "string",
+          "description": "Game genre label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "version": {
+          "type": "string",
+          "description": "Version string.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "fileSize": {
+          "type": "string",
+          "description": "APK file size label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Android package identifier.",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "minAndroid": {
+          "type": "string",
+          "description": "Minimum supported Android version.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Human-readable release month and year.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "icon": {
+          "type": "string",
+          "description": "Logo image URL, local path, or compressed data URL.",
+          "maxLength": 350000
+        },
+        "banner": {
+          "type": "string",
+          "description": "16:9 cover image URL, local path, or compressed data URL.",
+          "maxLength": 450000
+        },
+        "apkUrl": {
+          "type": "string",
+          "description": "Direct APK download URL.",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "apkFileName": {
+          "type": "string",
+          "description": "Target .apk filename for downloads.",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this game is highlighted in the hero showcase."
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Feature bullet list."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Changelog notes for the current release.",
+          "maxLength": 2000
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Hex accent color used for artwork fallbacks.",
+          "maxLength": 32
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who wrote this entry.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud override/addition was created."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud entry was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "tagline",
+        "shortDescription",
+        "fullDescription",
+        "genre",
+        "version",
+        "fileSize",
+        "packageName",
+        "minAndroid",
+        "updatedAt",
+        "icon",
+        "banner",
+        "apkUrl",
+        "apkFileName",
+        "featured",
+        "highlights",
+        "releaseNotes",
+        "accentColor",
+        "updatedBy",
+        "createdAt",
+        "lastSyncedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator record for catalog management.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email address.",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role."
+        }
+      },
+      "required": ["uid", "email", "role"]
+    }
+  },
+  "firestore": {
+    "/games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/Game"
+      },
+      "description": "Publicly readable Android APK game entries synced across all devices by verified admins."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Restricted admin allowlist records."
+    }
+  }
+}

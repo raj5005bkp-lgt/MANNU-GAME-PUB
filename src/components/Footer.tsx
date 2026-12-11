@@ -4,16 +4,23 @@ import { AdminPortal } from './AdminPortal';
 
 interface FooterProps {
   games: GameEntry[];
-  hasLocalChanges: boolean;
-  onSaveGame: (payload: SaveGamePayload) => GameEntry;
-  onResetCatalog: () => void;
+  hasChanges: boolean;
+  hasLocalPending: boolean;
+  onSaveGame: (
+    payload: SaveGamePayload,
+    options?: { allowLocalFallback?: boolean }
+  ) => Promise<{ savedGame: GameEntry; syncedToCloud: boolean }>;
+  onSyncLocalPending: () => Promise<number>;
+  onResetCatalog: () => Promise<void>;
   onNavigate: (path: string) => void;
 }
 
 export function Footer({
   games,
-  hasLocalChanges,
+  hasChanges,
+  hasLocalPending,
   onSaveGame,
+  onSyncLocalPending,
   onResetCatalog,
   onNavigate,
 }: FooterProps) {
@@ -74,8 +81,10 @@ export function Footer({
 
       <AdminPortal
         games={games}
-        hasLocalChanges={hasLocalChanges}
+        hasChanges={hasChanges}
+        hasLocalPending={hasLocalPending}
         onSaveGame={onSaveGame}
+        onSyncLocalPending={onSyncLocalPending}
         onResetCatalog={onResetCatalog}
       />
     </footer>

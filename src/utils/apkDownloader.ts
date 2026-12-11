@@ -29,28 +29,99 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(kb)} KB`;
 }
 
-function validateDownloadUrl(rawUrl: string): URL | null {
-  if (!rawUrl || !rawUrl.trim()) return null;
+export function normalizeApkInputUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('/') ||
+    /^https?:\/\//i.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  // Auto-prepend https:// if user entered a domain without protocol (e.g. drive.google.com/...)
+  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+function toDirectDownloadUrl(parsed: URL): URL {
+  const host = parsed.hostname.toLowerCase();
+
+  // Google Drive share links -> direct download endpoint
+  if (host === 'drive.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([^/]+)/);
+    const idFromQuery = parsed.searchParams.get('id');
+    const fileId = fileMatch?.[1] || idFromQuery;
+    if (fileId) {
+      return new URL(
+        `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`
+      );
+    }
+  }
+
+  // Dropbox share links -> force direct download (dl=1)
+  if (host.endsWith('dropbox.com')) {
+    const next = new URL(parsed.toString());
+    next.searchParams.set('dl', '1');
+    return next;
+  }
+
+  // GitHub blob page links -> raw downloadable file
+  if (host === 'github.com') {
+    const blobMatch = parsed.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+    if (blobMatch) {
+      const [, owner, repo, rest] = blobMatch;
+      return new URL(`https://raw.githubusercontent.com/${owner}/${repo}/${rest}`);
+    }
+  }
+
+  return parsed;
+}
+
+export function resolveApkDownloadUrl(rawUrl: string): URL | null {
+  const normalized = normalizeApkInputUrl(rawUrl);
+  if (!normalized) return null;
+
   try {
-    const parsed = new URL(rawUrl, window.location.origin);
+    const parsed = new URL(normalized, window.location.origin);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null;
     }
-    return parsed;
+    return toDirectDownloadUrl(parsed);
   } catch {
     return null;
   }
 }
 
-function triggerAnchorDownload(href: string, fileName: string): void {
+export function getResolvedApkHref(rawUrl: string): string {
+  return resolveApkDownloadUrl(rawUrl)?.toString() ?? rawUrl;
+}
+
+function triggerNativeAnchorDownload(
+  href: string,
+  fileName: string,
+  openInNewTab: boolean
+): void {
   const link = document.createElement('a');
   link.href = href;
   link.setAttribute('download', fileName);
+  if (openInNewTab) {
+    link.target = '_blank';
+  }
   link.rel = 'noopener noreferrer';
-  link.style.display = 'none';
+  link.style.position = 'fixed';
+  link.style.left = '-9999px';
+  link.style.opacity = '0';
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+
+  // Keep link attached long enough for mobile browsers / download managers to dispatch.
+  window.setTimeout(() => {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+  }, 2500);
 }
 
 export async function initiateApkDownload(
@@ -58,11 +129,11 @@ export async function initiateApkDownload(
   onUpdate: (nextState: ApkDownloadState) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const parsedUrl = validateDownloadUrl(game.apkUrl);
+  const parsedUrl = resolveApkDownloadUrl(game.apkUrl);
   if (!parsedUrl) {
     onUpdate({
       status: 'error',
-      message: `Invalid APK download URL for ${game.name}. Check apkUrl in src/data/games.json or try the fallback direct link below.`,
+      message: `Invalid APK download URL for ${game.name}. Update the APK link in Admin or try the direct link below.`,
     });
     return;
   }
@@ -76,108 +147,50 @@ export async function initiateApkDownload(
     return;
   }
 
+  const directHref = parsedUrl.toString();
   const isSameOrigin = parsedUrl.origin === window.location.origin;
 
-  // Cross-origin hosts like GitHub Releases serve attachment headers directly without CORS.
-  // Trigger native browser download immediately without faking progress or causing CORS errors.
-  if (!isSameOrigin) {
-    try {
-      triggerAnchorDownload(parsedUrl.toString(), game.apkFileName);
-      onUpdate({
-        status: 'completed',
-        method: 'native-link',
-        message: `Download initiated from GitHub Releases for ${game.apkFileName}. If your browser did not start automatically, use the direct download link below.`,
-      });
-    } catch (err) {
-      onUpdate({
-        status: 'error',
-        message:
-          err instanceof Error
-            ? `Unable to start download (${err.message}). Use the fallback direct link below.`
-            : 'Unable to start download. Use the fallback direct link below.',
-      });
-    }
-    return;
-  }
-
-  onUpdate({ status: 'preparing' });
-
+  // Trigger download synchronously inside the user tap gesture so mobile Chrome, Safari,
+  // and embedded views never lose user-activation or crash allocating huge in-memory Blobs.
   try {
-    const response = await fetch(parsedUrl.toString(), {
-      method: 'GET',
-      signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    if (!response.body) {
-      triggerAnchorDownload(parsedUrl.toString(), game.apkFileName);
-      onUpdate({
-        status: 'completed',
-        method: 'native-link',
-        message: `Download started for ${game.apkFileName}. Use the fallback direct link below if needed.`,
-      });
-      return;
-    }
-
-    const contentLengthHeader = response.headers.get('Content-Length');
-    const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : null;
-    const validTotal =
-      totalBytes && Number.isFinite(totalBytes) && totalBytes > 0 ? totalBytes : null;
-
-    const reader = response.body.getReader();
-    const chunks: BlobPart[] = [];
-    let loadedBytes = 0;
-
-    onUpdate({
-      status: 'downloading',
-      progress: validTotal ? 0 : null,
-      loadedBytes: 0,
-      totalBytes: validTotal,
-    });
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        chunks.push(value);
-        loadedBytes += value.byteLength;
-        const progress = validTotal
-          ? Math.min(100, Math.round((loadedBytes / validTotal) * 100))
-          : null;
-        onUpdate({
-          status: 'downloading',
-          progress,
-          loadedBytes,
-          totalBytes: validTotal,
-        });
-      }
-    }
-
-    const blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
-    const objectUrl = URL.createObjectURL(blob);
-    triggerAnchorDownload(objectUrl, game.apkFileName);
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
-
-    onUpdate({
-      status: 'completed',
-      method: 'blob',
-      message: `${game.apkFileName} downloaded (${formatBytes(loadedBytes)}). Open the file on your Android device to install.`,
-    });
+    triggerNativeAnchorDownload(directHref, game.apkFileName, !isSameOrigin);
   } catch (err) {
-    if (signal?.aborted) {
-      onUpdate({ status: 'idle' });
-      return;
-    }
-
     onUpdate({
       status: 'error',
       message:
         err instanceof Error
-          ? `APK download failed (${err.message}). Try the fallback direct download link below.`
-          : 'APK download failed. Try the fallback direct download link below.',
+          ? `Unable to start download (${err.message}). Tap the direct APK link below.`
+          : 'Unable to start download. Tap the direct APK link below.',
     });
+    return;
+  }
+
+  if (!isSameOrigin) {
+    onUpdate({
+      status: 'completed',
+      method: 'native-link',
+      message: `Download initiated for ${game.apkFileName}. Check your browser's Downloads bar or tap the direct APK link below if prompted.`,
+    });
+    return;
+  }
+
+  // For same-origin paths, verify asynchronously that the file actually exists and isn't an SPA HTML fallback.
+  onUpdate({
+    status: 'completed',
+    method: 'native-link',
+    message: `Download started for ${game.apkFileName}. Check your device Downloads folder.`,
+  });
+
+  try {
+    const headResponse = await fetch(directHref, { method: 'HEAD', signal });
+    const contentType = (headResponse.headers.get('content-type') || '').toLowerCase();
+    if (!headResponse.ok || contentType.includes('text/html')) {
+      onUpdate({
+        status: 'error',
+        message: `No APK file was found at ${parsedUrl.pathname}. Check the APK download URL in Admin.`,
+      });
+    }
+  } catch {
+    // Ignore abort/HEAD network hiccups once native download was dispatched.
   }
 }

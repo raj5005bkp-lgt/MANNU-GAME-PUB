@@ -8,6 +8,7 @@ import {
 import type { GameEntry } from '../types/game';
 import {
   formatBytes,
+  getResolvedApkHref,
   initiateApkDownload,
   type ApkDownloadState,
 } from '../utils/apkDownloader';
@@ -27,10 +28,14 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
     setDownloadState({ status: 'idle' });
   }, [game.id, game.apkUrl]);
 
+  const resolvedHref = getResolvedApkHref(game.apkUrl);
+  const isExternalHref = /^https?:\/\//i.test(resolvedHref) &&
+    (typeof window === 'undefined' || !resolvedHref.startsWith(window.location.origin));
+
   const isBusy =
     downloadState.status === 'preparing' || downloadState.status === 'downloading';
 
-  const handleInstallClick = async (
+  const handleInstallClick = (
     event: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
   ) => {
     event.stopPropagation();
@@ -40,7 +45,7 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    await initiateApkDownload(game, setDownloadState, controller.signal);
+    void initiateApkDownload(game, setDownloadState, controller.signal);
   };
 
   const handleCancel = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -154,8 +159,9 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
 
         {/* Fallback direct APK download link */}
         <a
-          href={game.apkUrl}
+          href={resolvedHref}
           download={game.apkFileName}
+          target={isExternalHref ? '_blank' : undefined}
           onClick={handleFallbackClick}
           rel="noopener noreferrer"
           className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-blue-600 transition-colors whitespace-nowrap shrink-0 py-2"
@@ -226,8 +232,9 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
             <p className="font-semibold">Download Error</p>
             <p className="break-words">{downloadState.message}</p>
             <a
-              href={game.apkUrl}
+              href={resolvedHref}
               download={game.apkFileName}
+              target={isExternalHref ? '_blank' : undefined}
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-rose-900 dark:text-rose-100 underline underline-offset-2 hover:text-rose-700 dark:hover:text-rose-300"
             >
