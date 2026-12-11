@@ -94,6 +94,11 @@ export function resolveApkDownloadUrl(rawUrl: string): URL | null {
   }
 }
 
+export function isPlaceholderApkUrl(rawUrl: string): boolean {
+  const normalized = normalizeApkInputUrl(rawUrl).toLowerCase();
+  return normalized.startsWith('https://github.com/mannugames/');
+}
+
 export function getResolvedApkHref(rawUrl: string): string {
   return resolveApkDownloadUrl(rawUrl)?.toString() ?? rawUrl;
 }

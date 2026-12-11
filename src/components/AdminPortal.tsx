@@ -22,6 +22,7 @@ import type { GameEntry } from '../types/game';
 import type { SaveGamePayload } from '../data/catalog';
 import { ADMIN_EMAIL, auth, googleProvider } from '../firebase';
 import { normalizeApkInputUrl } from '../utils/apkDownloader';
+import { readAndOptimizeImageFile } from '../utils/imageOptimizer';
 import { GameArtwork } from './GameArtwork';
 
 interface AdminPortalProps {
@@ -64,61 +65,6 @@ function isSafeApkUrl(value: string): boolean {
   }
 }
 
-async function readImageFileAsDataUrl(
-  file: File,
-  maxDim: number,
-  preferPng: boolean,
-  maxChars: number
-): Promise<string> {
-  const rawDataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(new Error('Could not read image file.'));
-    reader.readAsDataURL(file);
-  });
-
-  if (rawDataUrl.length <= maxChars && file.size <= 120 * 1024) {
-    return rawDataUrl;
-  }
-
-  return await new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      const width = Math.max(1, Math.round(img.width * scale));
-      const height = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, width, height);
-
-      if (preferPng) {
-        const png = canvas.toDataURL('image/png');
-        if (png.length <= maxChars) {
-          resolve(png);
-          return;
-        }
-      }
-
-      for (const quality of [0.84, 0.72, 0.6]) {
-        const jpeg = canvas.toDataURL('image/jpeg', quality);
-        if (jpeg.length <= maxChars || quality === 0.6) {
-          resolve(jpeg);
-          return;
-        }
-      }
-      resolve(rawDataUrl);
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
-}
-
 export function AdminPortal({
   games,
   hasChanges,
@@ -159,6 +105,35 @@ export function AdminPortal({
       authUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
       authUser.emailVerified
   );
+
+  const autoSyncedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!isUnlocked || !isCloudAdmin || !hasLocalPending || autoSyncedOnceRef.current) {
+      return;
+    }
+    autoSyncedOnceRef.current = true;
+    setIsSaving(true);
+    setErrorMessage(null);
+    void onSyncLocalPending()
+      .then((count) => {
+        if (count > 0) {
+          setStatusMessage(
+            `Auto-synced ${count} saved ${count === 1 ? 'game edit' : 'game edits'} to Cloud Firestore for all devices.`
+          );
+        }
+      })
+      .catch((err) => {
+        autoSyncedOnceRef.current = false;
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Could not auto-sync local edits to cloud.'
+        );
+      })
+      .finally(() => {
+        setIsSaving(false);
+      });
+  }, [isUnlocked, isCloudAdmin, hasLocalPending, onSyncLocalPending]);
 
   const handleOpenTrigger = () => {
     if (isUnlocked) {
@@ -293,7 +268,7 @@ export function AdminPortal({
     }
 
     try {
-      const dataUrl = await readImageFileAsDataUrl(file, 256, true, 240000);
+      const dataUrl = await readAndOptimizeImageFile(file, 512, 240000);
       setLogoImage(dataUrl);
       setErrorMessage(null);
       setStatusMessage(null);
@@ -313,7 +288,7 @@ export function AdminPortal({
     }
 
     try {
-      const dataUrl = await readImageFileAsDataUrl(file, 960, false, 340000);
+      const dataUrl = await readAndOptimizeImageFile(file, 960, 340000);
       setBannerImage(dataUrl);
       setErrorMessage(null);
       setStatusMessage(null);

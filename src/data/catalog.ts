@@ -15,6 +15,7 @@ import gamesJson from './games.json';
 import type { GameEntry } from '../types/game';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { normalizeApkInputUrl } from '../utils/apkDownloader';
+import { optimizeDataUrlImage } from '../utils/imageOptimizer';
 
 export const DEFAULT_GAMES_CATALOG: GameEntry[] = gamesJson as GameEntry[];
 
@@ -373,8 +374,8 @@ export async function saveGameToCloud(
   }
 
   const cleanName = payload.name.trim().slice(0, 120);
-  const cleanIcon = payload.icon.trim();
-  const cleanBanner = payload.banner.trim();
+  const cleanIcon = await optimizeDataUrlImage(payload.icon.trim(), 512, 260000);
+  const cleanBanner = await optimizeDataUrlImage(payload.banner.trim(), 960, 360000);
   const cleanApkUrl = normalizeApkInputUrl(payload.apkUrl).slice(0, 2048);
 
   if (cleanIcon.length > 350000) {

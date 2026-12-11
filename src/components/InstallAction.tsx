@@ -9,6 +9,7 @@ import type { GameEntry } from '../types/game';
 import {
   formatBytes,
   getResolvedApkHref,
+  isPlaceholderApkUrl,
   resolveApkDownloadUrl,
   type ApkDownloadState,
 } from '../utils/apkDownloader';
@@ -30,14 +31,19 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
 
   const parsedUrl = resolveApkDownloadUrl(game.apkUrl);
   const resolvedHref = parsedUrl ? parsedUrl.toString() : getResolvedApkHref(game.apkUrl);
-  const isValidHref = Boolean(parsedUrl);
+  const isPlaceholder = isPlaceholderApkUrl(game.apkUrl);
+  const isValidHref = Boolean(parsedUrl) && !isPlaceholder;
   const isExternalHref = Boolean(
     parsedUrl &&
+      !isPlaceholder &&
       (typeof window === 'undefined' || parsedUrl.origin !== window.location.origin)
   );
 
   const isBusy =
     downloadState.status === 'preparing' || downloadState.status === 'downloading';
+
+  const placeholderErrorMessage =
+    `No live APK link is synced yet for ${game.name}. On your main device, open Admin in the footer, connect Google (raj5005bkp@gmail.com), and save/sync your real APK URL so mobile & other devices receive it.`;
 
   const handleInstallClick = (
     event: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
@@ -45,6 +51,15 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
     event.stopPropagation();
     if (isBusy) {
       event.preventDefault();
+      return;
+    }
+
+    if (isPlaceholder) {
+      event.preventDefault();
+      setDownloadState({
+        status: 'error',
+        message: placeholderErrorMessage,
+      });
       return;
     }
 
@@ -103,6 +118,14 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
 
   const handleFallbackClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.stopPropagation();
+    if (isPlaceholder) {
+      event.preventDefault();
+      setDownloadState({
+        status: 'error',
+        message: placeholderErrorMessage,
+      });
+      return;
+    }
     if (!parsedUrl) {
       event.preventDefault();
       setDownloadState({
@@ -216,18 +239,20 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
         </div>
 
         {/* Fallback direct APK download link */}
-        <a
-          href={resolvedHref}
-          download={game.apkFileName}
-          target={isExternalHref ? '_blank' : undefined}
-          onClick={handleFallbackClick}
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-blue-600 transition-colors whitespace-nowrap shrink-0 py-2"
-          title={`Direct APK download: ${game.apkFileName}`}
-        >
-          <span>Direct APK link</span>
-          <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </a>
+        {isValidHref && (
+          <a
+            href={resolvedHref}
+            download={game.apkFileName}
+            target={isExternalHref ? '_blank' : undefined}
+            onClick={handleFallbackClick}
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-blue-600 transition-colors whitespace-nowrap shrink-0 py-2"
+            title={`Direct APK download: ${game.apkFileName}`}
+          >
+            <span>Direct APK link</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        )}
       </div>
 
       {/* Real streaming progress bar (only rendered during an active byte stream) */}
@@ -287,18 +312,22 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
             aria-hidden="true"
           />
           <div className="space-y-1.5 min-w-0">
-            <p className="font-semibold">Download Error</p>
+            <p className="font-semibold">
+              {isPlaceholder ? 'APK Link Not Synced Yet' : 'Download Error'}
+            </p>
             <p className="break-words">{downloadState.message}</p>
-            <a
-              href={resolvedHref}
-              download={game.apkFileName}
-              target={isExternalHref ? '_blank' : undefined}
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-rose-900 dark:text-rose-100 underline underline-offset-2 hover:text-rose-700 dark:hover:text-rose-300"
-            >
-              <span>Try direct download ({game.apkFileName})</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
+            {isValidHref && (
+              <a
+                href={resolvedHref}
+                download={game.apkFileName}
+                target={isExternalHref ? '_blank' : undefined}
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-rose-900 dark:text-rose-100 underline underline-offset-2 hover:text-rose-700 dark:hover:text-rose-300"
+              >
+                <span>Try direct download ({game.apkFileName})</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
       )}
