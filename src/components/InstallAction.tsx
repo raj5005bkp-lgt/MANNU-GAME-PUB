@@ -9,7 +9,7 @@ import type { GameEntry } from '../types/game';
 import {
   formatBytes,
   getResolvedApkHref,
-  initiateApkDownload,
+  resolveApkDownloadUrl,
   type ApkDownloadState,
 } from '../utils/apkDownloader';
 import { LabelSlideButton } from './LabelSlideButton';
@@ -28,9 +28,13 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
     setDownloadState({ status: 'idle' });
   }, [game.id, game.apkUrl]);
 
-  const resolvedHref = getResolvedApkHref(game.apkUrl);
-  const isExternalHref = /^https?:\/\//i.test(resolvedHref) &&
-    (typeof window === 'undefined' || !resolvedHref.startsWith(window.location.origin));
+  const parsedUrl = resolveApkDownloadUrl(game.apkUrl);
+  const resolvedHref = parsedUrl ? parsedUrl.toString() : getResolvedApkHref(game.apkUrl);
+  const isValidHref = Boolean(parsedUrl);
+  const isExternalHref = Boolean(
+    parsedUrl &&
+      (typeof window === 'undefined' || parsedUrl.origin !== window.location.origin)
+  );
 
   const isBusy =
     downloadState.status === 'preparing' || downloadState.status === 'downloading';
@@ -39,13 +43,56 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
     event: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
   ) => {
     event.stopPropagation();
-    if (isBusy) return;
+    if (isBusy) {
+      event.preventDefault();
+      return;
+    }
 
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    if (!parsedUrl) {
+      event.preventDefault();
+      setDownloadState({
+        status: 'error',
+        message: `Invalid APK download URL for ${game.name}. Update the APK link in Admin or check the link below.`,
+      });
+      return;
+    }
 
-    void initiateApkDownload(game, setDownloadState, controller.signal);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      event.preventDefault();
+      setDownloadState({
+        status: 'error',
+        message:
+          'No internet connection detected. Reconnect and retry, or use the direct APK download link below.',
+      });
+      return;
+    }
+
+    setDownloadState({
+      status: 'completed',
+      method: 'native-link',
+      message: `Download started for ${game.apkFileName}. Check your browser's Downloads bar or tap the direct APK link below if prompted.`,
+    });
+
+    // For same-origin APK links, check in background that the path isn't an SPA HTML fallback.
+    if (!isExternalHref) {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      void fetch(parsedUrl.toString(), { method: 'HEAD', signal: controller.signal })
+        .then((res) => {
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (!res.ok || contentType.includes('text/html')) {
+            setDownloadState({
+              status: 'error',
+              message: `No APK file was found at ${parsedUrl.pathname}. Check the APK download URL in Admin.`,
+            });
+          }
+        })
+        .catch(() => {
+          // Ignore network/abort hiccups once native download was triggered.
+        });
+    }
   };
 
   const handleCancel = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -56,6 +103,14 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
 
   const handleFallbackClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.stopPropagation();
+    if (!parsedUrl) {
+      event.preventDefault();
+      setDownloadState({
+        status: 'error',
+        message: `Invalid APK download URL for ${game.name}. Update the APK link in Admin.`,
+      });
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       event.preventDefault();
       setDownloadState({
@@ -104,6 +159,9 @@ export function InstallAction({ game, layout = 'compact' }: InstallActionProps) 
         <div className="flex items-center gap-2 min-w-0">
           <LabelSlideButton
             label={buttonText}
+            link={isValidHref ? resolvedHref : undefined}
+            download={isValidHref ? game.apkFileName : undefined}
+            newTab={isExternalHref}
             onClick={handleInstallClick}
             disabled={isBusy}
             padding={isExpanded ? '8px 20px 8px 10px' : '6px 15px 6px 7px'}

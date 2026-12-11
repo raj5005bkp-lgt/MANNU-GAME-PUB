@@ -132,6 +132,7 @@ export interface LabelSlideButtonProps {
   icon?: LabelSlideIconSettings;
   gap?: number;
   link?: string;
+  download?: string;
   transition?: Transition;
   newTab?: boolean;
   disabled?: boolean;
@@ -161,6 +162,7 @@ export function LabelSlideButton(props: LabelSlideButtonProps) {
     icon = ICON_DEFAULTS,
     gap = 12,
     link,
+    download,
     transition = DEFAULT_TRANSITION,
     newTab = false,
     disabled = false,
@@ -522,6 +524,7 @@ export function LabelSlideButton(props: LabelSlideButtonProps) {
       <a
         ref={scope}
         href={link}
+        download={download}
         target={newTab ? '_blank' : undefined}
         rel={newTab ? 'noopener noreferrer' : undefined}
         aria-label={showText ? undefined : label || undefined}

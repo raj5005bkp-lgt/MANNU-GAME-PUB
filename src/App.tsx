@@ -78,6 +78,9 @@ export default function App() {
       setGames(nextGames);
       setHasCloudOverrides(hasCloudDocs);
       setHasLocalPending(hasStoredCatalogChanges());
+      if (window.location.pathname.startsWith('/games/')) {
+        setRoute(parseRoute(window.location.pathname, nextGames));
+      }
     });
     return unsubscribe;
   }, []);
